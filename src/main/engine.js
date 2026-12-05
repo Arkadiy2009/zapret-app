@@ -1,5 +1,5 @@
 // Всё, что трогает систему: служба, winws, curl, сеть.
-// Логика повторяет service.bat и utils/test zapret.ps1 версии 1.10.4.
+// Логика повторяет service.bat и utils/test zapret.ps1 (1.10.4, с 2.0.0 ядро winws2).
 const { spawn } = require('child_process');
 const net = require('net');
 const fs = require('fs');
@@ -19,12 +19,13 @@ async function serviceState(name = SERVICE) {
   return { 1: 'stopped', 2: 'pending', 3: 'pending', 4: 'running' }[m[1]] || 'pending';
 }
 
+// До 2.0.0 запрет работал через winws.exe, с 2.0.0 через winws2.exe
 async function winwsRunning() {
-  const r = await cmd437('tasklist /FI "IMAGENAME eq winws.exe" /NH');
-  return /winws\.exe/i.test(r.stdout);
+  const r = await cmd437('tasklist /FI "IMAGENAME eq winws*" /NH');
+  return /^winws2?\.exe\s/im.test(r.stdout);
 }
 
-const killWinws = () => run('taskkill.exe', ['/IM', 'winws.exe', '/F']);
+const killWinws = () => run('taskkill.exe', ['/IM', 'winws.exe', '/IM', 'winws2.exe', '/F']);
 
 async function waitState(name, wanted, ms = 8000) {
   const end = Date.now() + ms;
@@ -90,7 +91,7 @@ async function installedStrategy() {
 // Папка уже установленного запрета: строка службы начинается с пути к winws.exe
 async function installedCoreDir() {
   const r = await cmd437('reg query "HKLM\\System\\CurrentControlSet\\Services\\zapret" /v ImagePath');
-  const m = r.stdout.match(/ImagePath\s+REG_EXPAND_SZ\s+"?(.+?)bin\\winws\.exe/i);
+  const m = r.stdout.match(/ImagePath\s+REG_EXPAND_SZ\s+"?(.+?)bin\\winws2?\.exe/i);
   return m ? m[1] : null;
 }
 

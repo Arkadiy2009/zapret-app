@@ -21,7 +21,7 @@ function createMockEngine({ scenario = {} } = {}) {
     removeService: async () => { s.service = 'none'; s.winws = false; },
     installedStrategy: async () => s.base || null,
     installedCoreDir: async () => s.coreDir || null,
-    serviceImage: async () => (s.service === 'none' ? 'службы нет' : `"C:\\ProgramData\\zapret\\core\\1.10.4\\bin\\winws.exe" ${s.base}`),
+    serviceImage: async () => (s.service === 'none' ? 'службы нет' : `"C:\\ProgramData\\zapret\\core\\2.0.0\\bin\\winws2.exe" ${s.base}`),
     stuckConnections: async () => scenario.stuck || [],
     probeDetail: async (url, proto) => ({ proto, code: scenario.perfect ? 0 : 28, http: scenario.perfect ? '200' : '000', time: 0.12, ip: '203.0.113.10', err: scenario.perfect ? '' : 'Connection timed out' }),
     resolve: async () => ['203.0.113.10'],

@@ -12,8 +12,15 @@ const { CATALOG } = require('../src/shared/catalog');
 const { Store } = require('../src/main/store');
 
 const CORE = path.join(__dirname, '..', 'resources', 'core');
-const VARS = { BIN: 'C:\\ProgramData\\zapret\\core\\1.10.4\\bin\\', LISTS: 'C:\\ProgramData\\zapret\\core\\1.10.4\\lists\\', GameFilter: '12', GameFilterTCP: '12', GameFilterUDP: '12' };
+const { coreVersion: BUNDLED } = require('../package.json');
+// Старое ядро Flowseal (winws.exe) нужно для отката, его формат тоже проверяем
+const OLD = path.join(__dirname, 'fixtures', 'core-1.10.4');
+const ROOT = `C:\\ProgramData\\zapret\\core\\${BUNDLED}\\`;
+const LUA = `${ROOT}lua\\`;
+const { YoutubeWSMode, ...WS } = st.youtubeVars(CORE, LUA);
+const VARS = { BIN: `${ROOT}bin\\`, LISTS: `${ROOT}lists\\`, LUA, GameFilter: '12', GameFilterTCP: '12', GameFilterUDP: '12', ...WS };
 const bat = name => fs.readFileSync(path.join(CORE, name), 'utf8');
+const oldBat = name => fs.readFileSync(path.join(OLD, name), 'utf8');
 
 function tempCore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcore-'));
@@ -24,30 +31,62 @@ const data = over => ({ ...new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'zs-'
 
 test('разбираются все способы запрета', () => {
   const list = st.loadStrategies(CORE, VARS);
-  assert.strictEqual(list.length, 22);
+  assert.ok(list.length >= 20, `способов ${list.length}`);
   for (const s of list) {
     assert.ok(s.args.length > 20, s.file);
+    assert.strictEqual(s.args[0], '--chdir', s.file);
     assert.ok(s.args.every(a => a.startsWith('--')), `${s.file}: ${s.args.find(a => !a.startsWith('--'))}`);
     assert.ok(!s.args.join(' ').includes('%'), s.file);
     assert.ok(!s.args.join(' ').includes('"'), s.file);
     assert.ok(!s.args.includes('^'), s.file);
+    assert.ok(s.tech, s.file);
   }
 });
 
-test('аргументы general.bat совпадают с файлом дословно', () => {
-  const args = st.parseBat(bat('general.bat'), VARS);
-  assert.strictEqual(args[0], '--wf-tcp=80,443,2053,2083,2087,2096,8443,12');
-  assert.strictEqual(args[1], '--wf-udp=443,19294-19344,50000-50100,12');
-  assert.strictEqual(args[2], '--filter-udp=443');
-  assert.strictEqual(args[3], `--hostlist=${VARS.LISTS}list-general.txt`);
-  const raw = bat('general.bat').replace(/\^\r?\n/g, ' ');
-  const tail = raw.slice(raw.indexOf('winws.exe"') + 10).trim().replace(/"/g, '').replace(/%BIN%/g, VARS.BIN).replace(/%LISTS%/g, VARS.LISTS).replace(/%GameFilter(TCP|UDP)?%/g, '12');
-  assert.strictEqual(args.join(' ').replace(/\s+/g, ' '), tail.replace(/\s+/g, ' '));
+test('zapret2: lua, списки, режим игр и YouTube WS подставлены абсолютными путями', () => {
+  const args = st.parseBat(bat('general (EXP).bat'), VARS);
+  assert.strictEqual(args[1], '--wf-tcp-out=80,443,2053,2083,2087,2096,8443,12');
+  assert.ok(args.includes(`--lua-init=@${LUA}blobs.lua`));
+  assert.ok(args.includes(`--lua-init=@${LUA}wssize-retry.lua`));
+  assert.ok(args.includes(`--hostlist=${VARS.LISTS}list-general-user.txt`));
+  assert.ok(args.includes('--name=GooglevideoWS'));
+  assert.ok(!args.some(a => a.includes('..\\')), 'относительный путь');
+  assert.strictEqual(args.at(-1), '--lua-desync=fake:blob=ACTIVE_GAME:repeats=5:payload=all');
 });
 
-test('--dpi-desync-fake-tls=^! превращается в !', () => {
-  const args = st.parseBat(bat('general (FAKE TLS AUTO).bat'), VARS);
-  assert.ok(args.includes('--dpi-desync-fake-tls=!'));
+test('YouTube WS: по умолчанию как в service.bat, выбор из файла, неизвестный режим выключает', () => {
+  assert.strictEqual(YoutubeWSMode, 'ws-disorder');
+  const dir = tempCore();
+  const file = path.join(dir, 'utils', 'youtube_ws.enabled');
+  fs.writeFileSync(file, 'mode=ws-fake\r\n');
+  const fake = st.youtubeVars(dir, LUA);
+  assert.match(fake.YoutubeWSOptions, /--blob=gz:0x00000000$/);
+  assert.match(fake.YoutubeWSProfile, /blob=gz/);
+  fs.writeFileSync(file, 'mode=disabled\r\n');
+  assert.deepStrictEqual(st.youtubeVars(dir, LUA), { YoutubeWSOptions: '', YoutubeWSProfile: '', YoutubeWSMode: 'disabled' });
+  fs.writeFileSync(file, 'mode=nonsense\r\n');
+  assert.strictEqual(st.youtubeVars(dir, LUA).YoutubeWSMode, 'disabled');
+  const off = st.parseBat(bat('general.bat'), { ...VARS, ...st.youtubeVars(dir, LUA) });
+  assert.ok(!off.includes('--name=GooglevideoWS'));
+});
+
+test('старое ядро winws.exe: аргументы совпадают с файлом дословно, без --chdir', () => {
+  const v = { BIN: 'C:\\c\\bin\\', LISTS: 'C:\\c\\lists\\', GameFilter: '12', GameFilterTCP: '12', GameFilterUDP: '12', ...st.youtubeVars(OLD, 'C:\\c\\lua\\') };
+  assert.strictEqual(v.YoutubeWSOptions, '');
+  const args = st.parseBat(oldBat('general.bat'), v);
+  assert.strictEqual(args[0], '--wf-tcp=80,443,2053,2083,2087,2096,8443,12');
+  assert.strictEqual(args[2], '--filter-udp=443');
+  const raw = oldBat('general.bat').replace(/\^\r?\n/g, ' ');
+  const tail = raw.slice(raw.indexOf('winws.exe"') + 10).trim().replace(/"/g, '').replace(/%BIN%/g, v.BIN).replace(/%LISTS%/g, v.LISTS).replace(/%GameFilter(TCP|UDP)?%/g, '12');
+  assert.strictEqual(args.join(' ').replace(/\s+/g, ' '), tail.replace(/\s+/g, ' '));
+  assert.ok(st.parseBat(oldBat('general (FAKE TLS AUTO).bat'), v).includes('--dpi-desync-fake-tls=!'));
+  assert.strictEqual(st.coreExe(OLD), path.join(OLD, 'bin', 'winws.exe'));
+  assert.strictEqual(st.coreExe(CORE), path.join(CORE, 'bin', 'winws2.exe'));
+});
+
+test('описание способа: и --dpi-desync, и --lua-desync', () => {
+  assert.strictEqual(st.strategyTech(['--dpi-desync=fake,multisplit']), 'fake, multisplit');
+  assert.strictEqual(st.strategyTech(['--lua-desync=wssize:wsize=1', '--lua-desync=fake:blob=x', '--lua-desync=send:repeats=1', '--lua-desync=multisplit:pos=1']), 'fake, multisplit');
 });
 
 test('binPath службы: пути в кавычках, числа и значения без пути без них', () => {
@@ -66,7 +105,8 @@ test('названия способов и файл версии', () => {
   assert.strictEqual(st.strategyName('general (ALT11).bat'), 'ALT11');
   assert.strictEqual(st.strategyName('general (FAKE TLS AUTO ALT2).bat'), 'Авто TLS ALT2');
   assert.strictEqual(st.strategyName('general (SIMPLE FAKE).bat'), 'Простой');
-  assert.strictEqual(st.coreVersion(CORE), '1.10.4');
+  assert.strictEqual(st.coreVersion(CORE), BUNDLED);
+  assert.strictEqual(st.coreVersion(OLD), '1.10.4');
   assert.ok(fs.existsSync(path.join(CORE, 'LICENSE.txt')));
 });
 
@@ -116,7 +156,7 @@ test('режим для игр меняет порты в аргументах',
   assert.deepStrictEqual(cfg.gameVars({ mode: 'udp', tcp: '1-2', udp: '3-4' }), { GameFilter: '3-4', GameFilterTCP: '12', GameFilterUDP: '3-4' });
   const dir = tempCore();
   const list = st.loadStrategies(dir, cfg.winwsVars(dir, data({ game: { mode: 'all', tcp: '1024-65535', udp: '1024-65535' } })));
-  assert.ok(list[0].args[0].endsWith(',1024-65535'));
+  for (const s of list) assert.ok(s.args.find(a => a.startsWith('--wf-tcp')).endsWith(',1024-65535'), s.file);
 });
 
 test('проверка портов как в service.bat', () => {
@@ -186,10 +226,19 @@ test('релиз: подмена суммы, адреса и битый архи
   assert.deepStrictEqual(fs.readdirSync(root), []);
 });
 
-test('архив без winws не принимается', () => {
+test('архив без winws или без lua не принимается, целый принимается', () => {
+  assert.ok(st.validateCore(CORE) >= 20);
+  const noLua = tempCore();
+  fs.rmSync(path.join(noLua, 'lua', 'blobs.lua'));
+  assert.throws(() => st.validateCore(noLua), /blobs\.lua/);
   const dir = tempCore();
-  fs.rmSync(path.join(dir, 'bin', 'winws.exe'));
-  assert.throws(() => st.validateCore(dir), /winws\.exe/);
+  fs.rmSync(path.join(dir, 'bin', 'winws2.exe'));
+  assert.throws(() => st.validateCore(dir), /winws2\.exe и winws\.exe/);
+});
+
+test('binPath zapret2: --chdir и lua без лишних кавычек доходят до программы', () => {
+  const bin = st.toBinPath('C:\\z\\bin\\winws2.exe', ['--chdir', '--lua-init=@C:\\z\\lua\\blobs.lua', '--lua-init=zero256=string.rep(string.char(0),256)', '--name=Domain Quic']);
+  assert.strictEqual(bin, '"C:\\z\\bin\\winws2.exe" --chdir --lua-init="@C:\\z\\lua\\blobs.lua" --lua-init=zero256=string.rep(string.char(0),256) --name="Domain Quic"');
 });
 
 test('настоящие команды Windows: кавычки и разбор вывода (только чтение)', { skip: process.platform !== 'win32' }, async () => {

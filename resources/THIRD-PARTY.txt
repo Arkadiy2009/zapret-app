@@ -3,8 +3,8 @@ zapret (приложение) - неофициальная оболочка на
 Внутри приложения без изменений лежит:
 - zapret-discord-youtube, Flowseal и bol-van, лицензия MIT (core/LICENSE.txt)
   https://github.com/Flowseal/zapret-discord-youtube
-- winws из zapret, bol-van, лицензия MIT
-  https://github.com/bol-van/zapret
+- winws2 из zapret2 (с запрета 2.0.0) и winws из zapret, bol-van, лицензия MIT
+  https://github.com/bol-van/zapret2 и https://github.com/bol-van/zapret
 - WinDivert, basil00, лицензия LGPLv3 или GPLv2
   https://github.com/basil00/WinDivert
 - cygwin1.dll, Cygwin, лицензия LGPLv3 или новее

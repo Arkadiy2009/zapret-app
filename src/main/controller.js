@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { Store } = require('./store');
-const { loadStrategies, coreVersion, toBinPath } = require('./strategy');
+const { loadStrategies, coreVersion, toBinPath, coreExe } = require('./strategy');
 const cfg = require('./config');
 const scan = require('./scan');
 const { CATALOG, SPECIAL_ANSWERS } = require('../shared/catalog');
@@ -30,7 +30,7 @@ class Controller extends EventEmitter {
   }
 
   get coreDir() { return path.join(this.coreRoot, this.d.core); }
-  get exe() { return path.join(this.coreDir, 'bin', 'winws.exe'); }
+  get exe() { return coreExe(this.coreDir); }
 
   async init() {
     await this.engine.secureDir(this.dataDir).catch(e => this.log(e));

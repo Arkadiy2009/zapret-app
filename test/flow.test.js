@@ -8,6 +8,8 @@ const { Controller } = require('../src/main/controller');
 const { createMockEngine, createMockUpdater } = require('../src/main/mock');
 
 const CORE = path.join(__dirname, '..', 'resources', 'core');
+const BUNDLED = require('../package.json').coreVersion;
+const N = require('../src/main/strategy').listBatFiles(CORE).length;
 
 async function make(scenario = {}, updaterScenario = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zflow-'));
@@ -33,10 +35,10 @@ test('первое подключение: подбор, служба, оста�
   assert.ok(engine.state.calls.some(x => x[0] === 'install' && x[3] === true));
 });
 
-test('полная проверка проходит все 22', async () => {
+test('полная проверка проходит все способы', async () => {
   const { c } = await make({ perfect: true });
   await c.startScan({ full: true });
-  assert.strictEqual(Object.keys(c.d.results).length, 22);
+  assert.strictEqual(Object.keys(c.d.results).length, N);
 });
 
 test('отключение и быстрое включение без новой установки службы', async () => {
@@ -59,7 +61,7 @@ test('игра из каталога включает игровой режим,
   assert.strictEqual(c.v.banner.act, 'rescan');
   await c.connectWith(c.d.strategy);
   const last = engine.state.calls.filter(x => x[0] === 'install').at(-1);
-  assert.ok(last[4][0].endsWith(',1024-65535'));
+  assert.ok(last[4].find(a => a.startsWith('--wf-tcp')).endsWith(',1024-65535'));
   c.removeTarget('roblox');
   assert.ok(!c.d.catalog.includes('roblox'));
   c.dispose();
@@ -110,8 +112,8 @@ test('обновление: списки на месте, служба зано�
   await c.doUpdate();
   assert.strictEqual(c.v.update.state, 'done');
   assert.strictEqual(c.d.core, '1.10.5');
-  assert.strictEqual(c.d.previousCore, '1.10.4');
-  assert.ok(fs.existsSync(path.join(c.coreRoot, '1.10.4')));
+  assert.strictEqual(c.d.previousCore, BUNDLED);
+  assert.ok(fs.existsSync(path.join(c.coreRoot, BUNDLED)));
   assert.strictEqual(c.v.conn, 'on');
   assert.ok(engine.state.calls.filter(x => x[0] === 'install').at(-1)[1].includes('1.10.5'));
   assert.ok(fs.readFileSync(path.join(c.coreDir, 'lists', 'list-general-user.txt'), 'utf8').includes('example.org'));
@@ -123,7 +125,7 @@ test('битая загрузка ничего не меняет', async () => {
   await c.startScan({});
   await c.checkUpdate(true);
   await c.doUpdate();
-  assert.strictEqual(c.d.core, '1.10.4');
+  assert.strictEqual(c.d.core, BUNDLED);
   assert.strictEqual(engine.state.service, 'running');
   assert.strictEqual(c.v.update.state, 'ask');
   assert.match(toasts.at(-1), /Всё осталось как было/);
@@ -137,7 +139,7 @@ test('ничего не работает после обновления: отк
   engine.state.scenario.brokenAll = true;
   engine.probe = async () => 'ERROR';
   await c.doUpdate();
-  assert.strictEqual(c.d.core, '1.10.4');
+  assert.strictEqual(c.d.core, BUNDLED);
   assert.match(toasts.join(' '), /вернули прошлую/);
 });
 
@@ -197,7 +199,7 @@ test('перенос установленного запрета: способ, 
   assert.strictEqual(c.v.conn, 'on');
   const last = engine.state.calls.filter(x => x[0] === 'install').at(-1);
   assert.ok(last[1].startsWith(dataDir));
-  assert.ok(last[4][0].endsWith(',1024-65535'));
+  assert.ok(last[4].find(a => a.startsWith('--wf-tcp')).endsWith(',1024-65535'));
   assert.ok(fs.readFileSync(path.join(c.coreDir, 'lists', 'list-general-user.txt'), 'utf8').includes('firstlook.gg'));
   assert.strictEqual(fs.readFileSync(path.join(old, 'lists', 'list-general.txt'), 'utf8'), before);
 });
@@ -269,7 +271,7 @@ test('журнал для разработчика: конфиг, проверк
   const { collect, buildReport } = require('../src/main/report');
   const deps = { serviceImage: engine.serviceImage, network: engine.network, provider: engine.provider, stuck: engine.stuckConnections, resolve: engine.resolve, probeDetail: engine.probeDetail };
   const text = buildReport(await collect({ ctrl: c, deps, logText: lines.join('\n') }));
-  assert.match(text, /Приложение 0\.0\.0, запрет 1\.10\.4/);
+  assert.ok(text.includes(`Приложение 0.0.0, запрет ${BUNDLED}`));
   assert.match(text, /Провайдер: Тестовый провайдер, AS64500, сеть 198\.51\.100\.0\/24/);
   assert.match(text, /wardogs https:\/\/live\.wardogs\.bulkhead\.pragmaengine\.com/);
   assert.match(text, /TLS1\.3 {2}ОК, HTTP 200/);

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { CATALOG } = require('../shared/catalog');
+const { youtubeVars } = require('./strategy');
 
 const STUB_IP = '203.0.113.113/32';
 const STUB_DOMAIN = 'domain.example.abc';
@@ -18,7 +19,9 @@ function gameVars(game) {
 }
 
 function winwsVars(coreDir, data) {
-  return { BIN: path.join(coreDir, 'bin') + path.sep, LISTS: path.join(coreDir, 'lists') + path.sep, ...gameVars(data.game) };
+  const LUA = path.join(coreDir, 'lua') + path.sep;
+  const { YoutubeWSOptions, YoutubeWSProfile } = youtubeVars(coreDir, LUA);
+  return { BIN: path.join(coreDir, 'bin') + path.sep, LISTS: path.join(coreDir, 'lists') + path.sep, LUA, YoutubeWSOptions, YoutubeWSProfile, ...gameVars(data.game) };
 }
 
 function ipsetText(coreDir, data) {
