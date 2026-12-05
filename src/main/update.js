@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { once } = require('events');
 const { finished } = require('stream/promises');
-const { ps } = require('./exec');
+const { ps, run } = require('./exec');
 const { validateCore, coreVersion } = require('./strategy');
 
 const REPO = 'Flowseal/zapret-discord-youtube';
@@ -101,10 +101,19 @@ async function download(rel, dest, net = fetch) {
   fs.writeFileSync(dest, buf);
 }
 
+// Сначала системный tar.exe (Windows 10 1803+, без .. и абсолютных путей),
+// при сбое Expand-Archive: на образе windows-2025 он перестал работать
 async function unpack(zip, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  const t = fs.existsSync(tar) ? await run(tar, ['-xf', zip, '-C', dest], { timeout: 120000 }) : { code: -3, stderr: 'нет tar.exe' };
+  if (t.code === 0) return;
   const q = s => `'${s.replace(/'/g, "''")}'`;
   const r = await ps(`Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(dest)} -Force`, { timeout: 120000 });
-  if (r.code !== 0) throw new Error('Архив не распаковался');
+  if (r.code !== 0) {
+    const why = s => String(s || '').trim().split(/\r?\n/)[0].slice(0, 200);
+    throw new Error(`Архив не распаковался (tar: ${why(t.stderr) || t.code}; Expand-Archive: ${why(r.stderr) || r.code})`);
+  }
 }
 
 // Готовит новую версию: скачивание, сверка, распаковка, проверка содержимого
