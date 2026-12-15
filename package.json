@@ -21,7 +21,7 @@
     "puppeteer-core": "^23.11.1"
   },
   "dependencies": {
-    "@fontsource-variable/onest": "^5.3.1",
+    "@fontsource-variable/onest": "^5.3.2",
     "@fontsource/tektur": "^5.3.0",
     "morphdom": "^2.7.8"
   },
